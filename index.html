@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>fish pond</title>
+<style>
+body{margin:0;background:#0d1220;color:#e8f1ff;font:15px ui-monospace,Menlo,Consolas,monospace;display:flex;flex-direction:column;align-items:center;gap:10px;padding:12px}
+h1{margin:0;font-size:22px}
+canvas{width:min(96vw,640px);image-rendering:pixelated;border:4px solid #2c3a63;border-radius:6px;cursor:pointer}
+.row{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;max-width:640px}
+button,input{font:inherit;color:inherit;background:#1c2744;border:2px solid #42548c;border-radius:4px;padding:6px 10px}
+button{cursor:pointer}button:hover,button:focus-visible{border-color:#8fd3ff}
+#msg{min-height:1.4em;text-align:center}
+.card{background:#151d35;border-radius:4px;padding:6px;width:108px;text-align:center;font-size:12px}
+.card canvas{width:64px;border:0}
+footer{font-size:12px;opacity:.8}a{color:#8fd3ff}
+</style>
+</head>
+<body>
+<h1>𓆝 fish pond 𓆟</h1>
+<canvas id="c" width="320" height="220" aria-label="pond"></canvas>
+<div id="msg" aria-live="polite">press cast when you're ready</div>
+<div class="row"><button id="act">cast</button><button id="snd">water sounds: off</button></div>
+<div class="row">
+<input id="name" maxlength="12" placeholder="your name" aria-label="your name">
+<button data-k="skin">skin</button><button data-k="hair">hair colour</button><button data-k="style">hairstyle</button><button data-k="shirt">shirt</button><button data-k="hat">hat</button>
+</div>
+<div id="count"></div>
+<div class="row" id="book"></div>
+<footer>made by <a href="https://github.com/yourduck">yourduck</a> with Claude 𓆝</footer>
+<script>
+const $=id=>document.getElementById(id), g=$('c').getContext('2d');
+const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))||d}catch(e){return d}};
+const save=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+const opts={skin:['#f6d3b3','#e0ac7e','#b97a50','#7d4e33'],hair:['#2b1d18','#7a4a24','#e3b34c','#d9577a','#5b7cd6','#a8321c'],style:['short','long','buns'],shirt:['#e86a6a','#6ac48a','#8a7be0','#f0b64e','#4fb4d8','#34343e'],hat:['none','straw','beanie','frog','headphones']};
+const me=load('me',{skin:1,hair:5,style:0,shirt:5,hat:4,name:''});
+const book=load('book',{});
+// name, body, stripe, weight, minimum calm breaths
+const fish=[['sardine','#b9cbd8','#7893a8',30,0],['goldfish','#ffa13d','#ffd27a',25,0],['tetra','#53e0e8','#ff4fa0',20,0],['carp','#a98b5a','#d9bd86',18,0],['clownfish','#ff7a2f','#ffffff',12,1],['pufferfish','#e8d36a','#8a6d2f',10,1],['angelfish','#e9e9f5','#3d3d66',8,2],['koi','#ffffff','#ee4b35',6,2],['ghost fish','#cfeeff','#9fc6ff',3,3],['moon fish','#c9b6ff','#fff3a8',2,4]];
+let state='idle',t0=0,biteAt=0,catchIdx=-1;
+const R=(x,y,w,h,c)=>{g.fillStyle=c;g.fillRect(Math.round(x),Math.round(y),w,h)};
+function drawFish(c,x,y,f,dir=1){
+  const p=(dx,dy,w,h,col)=>{c.fillStyle=col;c.fillRect(Math.round(x+(dir>0?dx:14-dx-w)),Math.round(y+dy),w,h)};
+  p(4,1,7,1,f[1]);p(3,2,10,4,f[1]);p(4,6,7,1,f[1]);p(0,1,2,6,f[1]);p(2,3,1,2,f[1]);p(6,1,2,6,f[2]);p(11,3,1,1,'#101018');
+}
+const breaths=now=>state==='wait'?Math.floor((now-t0)/12000):0;
+function pick(n){
+  const pool=fish.map((f,i)=>[i,f[4]<=n?f[3]*(1+(f[4]?n*.3:0)):0]);
+  let r=Math.random()*pool.reduce((s,p)=>s+p[1],0);
+  for(const [i,w] of pool){r-=w;if(r<0)return i}
+  return 0;
+}
+function say(s){$('msg').textContent=s}
+function act(){
+  const now=performance.now();
+  if(state==='idle'||state==='caught'){state='wait';t0=now;biteAt=now+12000+Math.random()*18000;$('act').textContent='reel in';say('breathe with the circle. calmer waits bring rarer fish')}
+  else if(state==='wait'){state='idle';$('act').textContent='cast';say('line pulled in. no rush')}
+  else if(state==='bite'){
+    state='caught';book[fish[catchIdx][0]]=(book[fish[catchIdx][0]]||0)+1;save('book',book);
+    say((me.name||'you')+' caught a '+fish[catchIdx][0]+'!');$('act').textContent='cast again';drawBook();
+  }
+}
+function drawBook(){
+  const b=$('book');b.textContent='';let n=0;
+  for(const f of fish){
+    const got=book[f[0]]||0;if(got)n++;
+    const d=document.createElement('div');d.className='card';
+    const c=document.createElement('canvas');c.width=16;c.height=8;
+    drawFish(c.getContext('2d'),1,0,got?f:['','#34406b','#34406b']);
+    d.append(c,document.createElement('br'),got?f[0]+' ×'+got:'???');b.append(d);
+  }
+  $('count').textContent='fish found: '+n+' / '+fish.length;
+}
+const spr=document.createElement('canvas');spr.width=48;spr.height=60;
+const sg=spr.getContext('2d');
+const shade=(c,k)=>'#'+[1,3,5].map(i=>Math.min(255,Math.round(parseInt(c.substr(i,2),16)*k)).toString(16).padStart(2,'0')).join('');
+function person(){
+  const s=opts.skin[me.skin],h=opts.hair[me.hair],sh=opts.shirt[me.shirt],hat=opts.hat[me.hat],st=opts.style[me.style];
+  sg.clearRect(0,0,48,60);
+  const P=(x,y,w,ht,c)=>{sg.fillStyle=c;sg.fillRect(x,y,w,ht)};
+  const hd=shade(h,.7),hl=shade(h,1.35),sd=shade(s,.82);
+  // back hair
+  if(st==='long'){P(11,11,22,18,hd);P(12,29,6,3,hd);P(27,29,5,3,hd)}
+  // legs, standing
+  P(16,41,14,6,'#56698f');P(16,45,14,2,'#3f4f70');P(16,47,6,9,'#2b2b33');P(24,47,6,9,'#2b2b33');P(16,56,7,3,'#55555f');P(24,56,8,3,'#55555f');
+  // relaxed arm, hanging down
+  P(12,30,3,13,s);P(14,31,1,12,sd);P(12,38,3,2,'#24242c');P(12,43,3,2,sd);
+  // torso and rod arm
+  P(16,27,13,3,s);P(15,29,15,13,sh);P(15,29,3,3,s);P(27,29,3,3,s);P(15,33,2,9,shade(sh,.75));P(17,39,13,3,shade(sh,.75));
+  P(20,28,1,2,'#cfd6e0');P(21,30,4,1,'#cfd6e0');P(25,28,1,2,'#cfd6e0');
+  P(27,30,4,7,s);P(29,35,10,4,s);P(27,36,6,3,sd);P(32,35,2,4,'#24242c');P(38,34,3,4,s);
+  // neck and head
+  P(20,25,5,3,sd);P(14,11,17,13,s);P(16,24,13,2,s);
+  // face
+  P(18,18,3,1,hd);P(25,18,3,1,hd);P(19,19,2,3,'#22161a');P(26,19,2,3,'#22161a');P(19,19,1,1,'#fff');P(26,19,1,1,'#fff');
+  P(16,22,3,1,'#ec8f8f');P(27,22,3,1,'#ec8f8f');P(22,23,3,1,'#a4484f');
+  // front hair, parted fringe
+  P(15,7,15,2,h);P(13,9,19,5,h);P(12,12,4,11,h);P(29,12,4,11,h);P(16,14,4,2,h);P(16,16,2,2,h);P(25,14,4,2,h);P(27,16,2,2,h);
+  P(22,9,1,5,hd);P(16,10,4,1,hl);P(25,10,4,1,hl);P(13,18,1,5,hd);P(31,18,1,5,hd);
+  if(st==='buns'){P(11,3,7,7,h);P(27,3,7,7,h);P(12,4,3,1,hl);P(28,4,3,1,hl)}
+  if(hat==='headphones'){P(13,6,19,2,'#8b9cc4');P(9,13,5,10,'#6c7ea8');P(31,13,5,10,'#6c7ea8');P(10,14,2,8,'#b9c8ea');P(33,14,2,8,'#b9c8ea');P(9,8,2,5,'#b9c8ea');P(34,8,2,5,'#b9c8ea')}
+  if(hat==='straw'){P(15,3,15,7,'#e8c66a');P(15,8,15,2,'#b5523b');P(8,10,29,2,'#e8c66a');P(8,12,29,1,'#b8964a')}
+  if(hat==='beanie'){P(14,5,17,7,'#c8435b');P(13,10,19,3,'#9c3045');P(20,2,5,3,'#fff')}
+  if(hat==='frog'){P(13,6,19,7,'#6cc45a');P(14,2,6,5,'#6cc45a');P(25,2,6,5,'#6cc45a');P(16,4,2,2,'#101018');P(27,4,2,2,'#101018');P(13,12,19,1,'#4a9140')}
+  // dark outline round the whole sprite
+  const im=sg.getImageData(0,0,48,60),d=im.data,solid=[];
+  for(let i=3;i<d.length;i+=4)solid.push(d[i]>0);
+  for(let y=0;y<60;y++)for(let x=0;x<48;x++){
+    const i=y*48+x;
+    if(!solid[i]&&((x>0&&solid[i-1])||(x<47&&solid[i+1])||(y>0&&solid[i-48])||(y<59&&solid[i+48])))d.set([20,14,22,255],i*4);
+  }
+  sg.putImageData(im,0,0);
+  g.drawImage(spr,0,13);
+}
+function cat(now){
+  const b=(x,y,w,h,c)=>R(x,y,w,h,c);
+  b(47,63,11,9,'#e79a4c');b(49,58,9,7,'#e79a4c');b(49,56,2,2,'#e79a4c');b(56,56,2,2,'#e79a4c');b(51,66,5,6,'#ffe3bd');
+  if(now%4000>180){b(51,61,1,1,'#1b1420');b(55,61,1,1,'#1b1420')}
+  b(53,63,1,1,'#b0515a');const t=Math.round(Math.sin(now/700)*2);b(44,69,3,2,'#c97c34');b(43,66+t,2,4,'#c97c34');
+}
+function magic(now){
+  for(let i=0;i<9;i++){const x=(i*41+Math.sin(now/1900+i)*14+160)%160,y=46+(i*13)%30+Math.sin(now/1100+i*2)*5;
+    g.globalAlpha=.35+.65*Math.abs(Math.sin(now/800+i));R(x,y,1,1,'#f6ff9a')}
+  const t=now%11000;if(t<700){g.globalAlpha=1-t/700;for(let i=0;i<6;i++)R(60+t/9-i*2,6+t/35-i*.6,2,1,'#fff')}
+  g.globalAlpha=.25;for(let i=0;i<9;i++)R(126+Math.sin(now/500+i)*3,64+i*3,12-i,1,'#fff3c4');g.globalAlpha=1;
+}
+let audio=null;
+function sound(){
+  if(audio){audio.close();audio=null;$('snd').textContent='water sounds: off';return}
+  const A=window.AudioContext||window.webkitAudioContext;audio=new A();
+  const buf=audio.createBuffer(1,audio.sampleRate*4,audio.sampleRate),d=buf.getChannelData(0);
+  let last=0;for(let i=0;i<d.length;i++){last=(last+.02*(Math.random()*2-1))/1.02;d[i]=last*3}
+  const src=audio.createBufferSource();src.buffer=buf;src.loop=true;
+  const f=audio.createBiquadFilter();f.type='lowpass';f.frequency.value=600;
+  const v=audio.createGain();v.gain.value=.25;
+  const lfo=audio.createOscillator(),depth=audio.createGain();lfo.frequency.value=.15;depth.gain.value=.1;
+  lfo.connect(depth).connect(v.gain);src.connect(f).connect(v).connect(audio.destination);src.start();lfo.start();
+  $('snd').textContent='water sounds: on';
+}
+function frame(now){
+  g.setTransform(2,0,0,2,0,0);g.imageSmoothingEnabled=false;
+  if(state==='wait'&&now>biteAt){catchIdx=pick(breaths(now));state='bite';say('a bite! press reel in (it will wait for you)');$('act').textContent='reel in!'}
+  R(0,0,160,60,'#243b6b');R(0,40,160,20,'#3d5a8c');R(128,9,10,10,'#fff3c4');
+  for(const [x,y] of [[12,8],[50,15],[77,6],[102,22],[150,30]])R(x,y,1,1,'#fff');
+  R(0,60,160,50,'#17587a');
+  for(let i=0;i<14;i++)R((i*37+now/200)%170-8,64+(i*11)%44,7,1,'#2a7c9c');
+  for(let i=0;i<3;i++){const d=i%2?1:-1,x=((now/(90+i*30)*d+i*70)%200+200)%200-20;drawFish(g,x,78+i*10,['','#0f4563','#0f4563'],d)}
+  R(0,72,63,5,'#8a5a34');R(6,77,4,20,'#5e3b22');R(54,77,4,20,'#5e3b22');
+  cat(now);person();magic(now);
+  g.strokeStyle='#c79a5b';g.beginPath();g.moveTo(38,49);g.lineTo(70,32);g.stroke();
+  const out=state==='wait'||state==='bite';
+  if(out){
+    const y=70+Math.sin(now/(state==='bite'?60:600))*(state==='bite'?3:1);
+    g.strokeStyle='#dfe8ff';g.lineWidth=.5;g.beginPath();g.moveTo(70,32);g.lineTo(100,y);g.stroke();g.lineWidth=1;
+    R(98,y,4,2,'#ff5a5a');R(98,y+2,4,2,'#fff');
+    if(state==='bite')R(99,y-12,2,7,'#fff3a8'),R(99,y-3,2,2,'#fff3a8');
+  }
+  if(state==='wait'){
+    const s=(now-t0)/1000%12; // in 4s, hold 2s, out 6s
+    const k=s<4?s/4:s<6?1:1-(s-6)/6, label=s<4?'breathe in':s<6?'hold':'breathe out';
+    g.fillStyle='#8fd3ff55';g.beginPath();g.arc(128,42,5+k*11,0,7);g.fill();
+    g.fillStyle='#fff';g.font='8px monospace';g.textAlign='center';g.fillText(label,128,66);
+    g.textAlign='left';g.fillText('calm breaths: '+breaths(now),3,106);
+  }
+  if(state==='caught'){R(68,24,28,18,'#0d1220cc');drawFish(g,75,29,fish[catchIdx])}
+  requestAnimationFrame(frame);
+}
+$('snd').onclick=sound;
+$('act').onclick=$('c').onclick=act;
+for(const b of document.querySelectorAll('[data-k]'))b.onclick=()=>{const k=b.dataset.k;me[k]=(me[k]+1)%opts[k].length;save('me',me)};
+$('name').value=me.name;$('name').oninput=e=>{me.name=e.target.value;save('me',me)};
+drawBook();requestAnimationFrame(frame);
+</script>
+</body>
+</html>
